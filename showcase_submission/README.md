@@ -6,7 +6,7 @@
 |--|--|
 | License | MIT |
 | App | http://127.0.0.1:8000 |
-| Demo video | `https://lnkd.in/p/d_Y6azaB` |
+| Demo video | [https://lnkd.in/p/d_Y6azaB](https://lnkd.in/p/d_Y6azaB) |
 | ModelScope repo | `Abdullah_AMJ/kharchatracker` |
 | ModelScope GGUF | https://www.modelscope.cn/models/Abdullah_AMJ/kharchatracker |
 
