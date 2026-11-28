@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.py[cod]
+*.db
+*.db-journal
+.env
+*.gguf
+.pytest_cache/
+.mypy_cache/
+.DS_Store
+run-evidence*/
+.claude/
+.cursor/

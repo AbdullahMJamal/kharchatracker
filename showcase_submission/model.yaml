@@ -1,0 +1,89 @@
+# KharchaTracker — Qwen Local Hackathon 2026 showcase card
+
+name: kharchatracker
+title: KharchaTracker
+tagline: Offline Roman Urdu + English PKR ledger on fine-tuned Qwen3-1.7B
+license: MIT
+base_model: Qwen/Qwen3-1.7B
+quantization: Q4_K_M
+runtime: ollama
+ollama_model: kharchatracker
+
+modelscope_repo_id: Abdullah_AMJ/kharchatracker
+modelscope_gguf_url: https://www.modelscope.cn/models/Abdullah_AMJ/kharchatracker
+demo_video_url: "<DEMO_VIDEO_URL>"
+
+summary: >
+  Offline-first Roman Urdu + English personal finance ledger (KharchaTracker)
+  combining fine-tuned Qwen3-1.7B (LoRA → Q4_K_M GGUF via Ollama) with
+  deterministic Python/SQLite accounting, date range filters, person-wise
+  udhaar settlement, and SQLite-grounded Ask-Your-Ledger Q&A.
+
+dataset:
+  train: 615
+  valid: 50
+  eval_unseen: 100
+  eval_transactions: 384
+  domains:
+    - student
+    - freelancer
+    - household
+    - roman_urdu
+
+finetune:
+  method: lora
+  rank: 16
+  alpha: 32
+  learning_rate: 0.0002
+  epochs: 3
+  max_seq_length: 1024
+  batch_size: 1
+  gradient_accumulation_steps: 4
+  enable_thinking: false
+  seed: 42
+  final_validation_loss: 0.089880
+  export: GGUF Q4_K_M (~1.1 GB)
+
+benchmark_local_gguf:
+  n_prompts: 100
+  eval_transactions: 384
+  valid_json_pct: 100.0
+  amount_acc_pct: 98.4
+  type_acc_pct: 97.7
+  category_acc_pct: 98.7
+  is_estimated_acc_pct: 99.7
+  median_latency_ms: 13658.4
+  notes: field-exact held-out eval on CPU with think disabled (Ollama Q4_K_M)
+
+architecture:
+  hybrid: true
+  parse: local_llm  # fine-tuned Qwen3-1.7B LoRA → Q4_K_M GGUF via Ollama
+  math: python_sqlite  # KPIs, budgets, udhaar, Ask facts — never LLM arithmetic
+  endpoints:
+    - POST /api/parse
+    - GET /api/dashboard
+    - POST /api/ask
+    - POST /api/insights
+  product_features:
+    - date_range_filter
+    - udhaar_by_person
+    - ask_your_ledger
+    - practical_savings_coach
+    - monthly_budgets
+    - voice_to_ledger_offline
+  voice:
+    stt: faster-whisper
+    model: small
+    device: cpu
+    compute_type: int8
+    endpoint: POST /api/voice
+    pipeline: Mic -> faster-whisper int8 CPU -> Qwen3-1.7B GGUF -> SQLite ledger
+
+setup:
+  linux_macos: ./setup.sh
+  windows: .\setup.ps1
+  app_url: http://127.0.0.1:8000
+  gguf_file: Qwen3-1.7B.Q4_K_M.gguf
+  download_hint: >
+    ms download Abdullah_AMJ/kharchatracker Qwen3-1.7B.Q4_K_M.gguf --local-dir .
+    then: ollama create kharchatracker -f Modelfile

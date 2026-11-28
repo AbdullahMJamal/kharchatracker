@@ -1,0 +1,11 @@
+{
+  "completed_prompts": 100,
+  "total_prompts": 100,
+  "eval_transactions": 384,
+  "valid_json_pct": 100.0,
+  "amount_acc_pct": 98.4,
+  "type_acc_pct": 97.7,
+  "category_acc_pct": 98.7,
+  "is_estimated_acc_pct": 99.7,
+  "median_latency_ms": 13658.4
+}

@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KharchaTracker — Offline PKR Ledger</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.468.0"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            brand: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            ink: { 950: '#0b1f1a', 900: '#12302a', 800: '#1a4037', 700: '#245549' },
+            mint: { 50: '#f0faf6', 100: '#d8f3e8', 300: '#7dceb0', 500: '#2a9d74', 600: '#1f7d5c' },
+            sand: { 50: '#f7f4ef', 100: '#efe8dc', 200: '#e2d5c3' },
+            coral: { 500: '#d4573c', 600: '#b8432c' },
+            amber: { 500: '#c9892a', 100: '#f5e6c8' },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root { --money: tabular-nums; }
+    body {
+      font-family: Inter, system-ui, sans-serif;
+      background:
+        radial-gradient(1200px 600px at 10% -10%, #d8f3e8 0%, transparent 55%),
+        radial-gradient(900px 500px at 100% 0%, #efe8dc 0%, transparent 50%),
+        linear-gradient(180deg, #f7f4ef 0%, #eef6f2 40%, #f7f4ef 100%);
+      color: #0b1f1a;
+      min-height: 100vh;
+    }
+    .money, .tabular-nums, #kpiExpenses, #kpiIncome, #kpiTransfers, #kpiUdhaar {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+    .glass {
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(26, 64, 55, 0.08);
+    }
+    .kpi-card { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(11, 31, 26, 0.08); }
+    .chip { transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease; }
+    .chip:hover { transform: translateY(-1px); }
+    .range-btn {
+      border-radius: 999px; padding: 0.4rem 0.85rem; font-size: 0.75rem; font-weight: 600;
+      color: #1a4037; background: rgba(255,255,255,0.55); border: 1px solid rgba(26,64,55,0.1);
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .range-btn.active { background: #0b1f1a; color: #d8f3e8; border-color: #0b1f1a; }
+    .bar-track { background: #e8efe9; }
+    .bar-fill { transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+    .fade-in { animation: fadeIn 0.45s ease both; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: none; }
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+    .status-dot.on { background: #2a9d74; box-shadow: 0 0 0 3px rgba(42, 157, 116, 0.25); }
+    .status-dot.off { background: #d4573c; box-shadow: 0 0 0 3px rgba(212, 87, 60, 0.2); }
+    table input, table select {
+      background: transparent; border: 1px solid transparent; border-radius: 6px;
+      padding: 0.25rem 0.4rem; width: 100%; min-width: 0;
+    }
+    table select[data-field="type"] { min-width: 130px; width: auto; }
+    table select[data-field="category"] { min-width: 195px; }
+    table input:focus, table select:focus {
+      outline: none; border-color: #7dceb0; background: #fff;
+    }
+    details summary { cursor: pointer; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+    pre.json-view {
+      max-height: 240px; overflow: auto; font-size: 12px; line-height: 1.45;
+      background: #0b1f1a; color: #d8f3e8; border-radius: 12px; padding: 1rem;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(11, 31, 26, 0.45);
+      backdrop-filter: blur(4px); z-index: 50;
+      display: flex; align-items: center; justify-content: center;
+      box-sizing: border-box;
+    }
+    .modal-backdrop[hidden] { display: none !important; }
+    .mic-wrap { position: relative; }
+    .mic-btn {
+      position: absolute; right: 0.65rem; bottom: 0.65rem;
+      width: 2.25rem; height: 2.25rem; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: #133a2c; color: #d8f3e8; border: 1px solid rgba(19, 58, 44, 0.35);
+      box-shadow: 0 4px 14px rgba(19, 58, 44, 0.18);
+      transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+      z-index: 2;
+    }
+    .mic-btn:hover { background: #1a4d3a; transform: translateY(-1px); }
+    .mic-btn:disabled { opacity: 0.55; cursor: wait; transform: none; }
+    .mic-btn.recording {
+      background: #d4573c; color: #fff; border-color: #d4573c;
+      animation: micPulse 1.4s ease-in-out infinite;
+    }
+    .mic-btn.processing { background: #245549; }
+    /* Ask bar: same circular mic language as Smart Input, locked to Ask height */
+    .ask-bar {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .ask-field {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 2.75rem;
+      border-radius: 0.75rem;
+      border: 1px solid rgba(26, 64, 55, 0.1);
+      background: rgba(255, 255, 255, 0.92);
+      display: flex;
+      align-items: center;
+      padding: 0 3rem 0 0.9rem; /* room for absolute mic */
+    }
+    .ask-field:focus-within {
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(125, 206, 176, 0.55);
+    }
+    .ask-field #askInput {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: transparent;
+      font-size: 0.875rem;
+      outline: none;
+      min-width: 0;
+    }
+    .ask-field .mic-btn {
+      /* Perfect Smart Input mic, centered on the single-line field */
+      position: absolute;
+      right: 0.45rem;
+      top: 50%;
+      bottom: auto;
+      transform: translateY(-50%);
+      width: 2.1rem;
+      height: 2.1rem;
+    }
+    .ask-field .mic-btn:hover { transform: translateY(calc(-50% - 1px)); }
+    .ask-field .mic-timer {
+      position: absolute;
+      right: 2.85rem;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .ask-submit {
+      flex: 0 0 auto;
+      height: 2.75rem;
+      padding-left: 1.15rem;
+      padding-right: 1.15rem;
+    }
+    @media (max-width: 480px) {
+      .ask-bar { flex-wrap: wrap; }
+      .ask-submit { width: 100%; }
+    }
+    .mic-timer {
+      font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
+      font-size: 0.7rem; font-weight: 600; color: #d4573c;
+      letter-spacing: 0.02em;
+    }
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(212, 87, 60, 0.35); }
+      50% { box-shadow: 0 0 0 8px rgba(212, 87, 60, 0); }
+    }
+    #inputText { padding-right: 3.25rem; padding-bottom: 2.75rem; }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+    <!-- Header -->
+    <header class="fade-in space-y-4">
+      <div>
+        <p class="text-xs uppercase tracking-[0.2em] text-ink-700/60 mb-1">100% Offline • Local Qwen</p>
+        <h1 class="font-brand text-4xl sm:text-5xl font-extrabold tracking-tight text-ink-950 leading-none">KharchaTracker</h1>
+        <p class="mt-2 text-sm text-ink-800/70 max-w-md">Roman Urdu + English spending → structured PKR ledger. Math stays in Python.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="connPill" class="glass inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-ink-800 max-w-full">
+          <span class="status-dot off" id="connDot"></span>
+          <span id="connText" class="truncate">Checking Ollama…</span>
+        </div>
+        <div id="latencyPill" class="glass hidden rounded-full px-3 py-1.5 text-xs font-semibold text-mint-600 money">— ms</div>
+        <button id="btnDemo" class="glass rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-white inline-flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Demo Data
+        </button>
+        <button id="btnExport" class="glass rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-white inline-flex items-center gap-1.5">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+        </button>
+        <button id="btnBench" class="glass rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-white inline-flex items-center gap-1.5">
+          <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i> Local GGUF Bench
+        </button>
+      </div>
+    </header>
+
+    <!-- Smart Input -->
+    <section class="glass rounded-2xl p-5 sm:p-6 fade-in" style="animation-delay:0.05s">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <div>
+          <h2 class="text-lg font-semibold text-ink-950">Smart Input</h2>
+          <p class="text-sm text-ink-800/60">Paste messy Roman Urdu / English. Local <code class="text-mint-600">kharchatracker</code> parses it.</p>
+        </div>
+        <label class="flex items-center gap-2 text-xs font-medium text-ink-800/80 cursor-pointer select-none">
+          <input type="checkbox" id="autoSave" class="rounded border-ink-700/30 text-mint-600 focus:ring-mint-500" />
+          Auto-save
+        </label>
+      </div>
+      <div class="mic-wrap">
+        <textarea id="inputText" rows="3" placeholder="e.g. Dhai hazar ka Foodpanda late night, panch sau ka Bykea…"
+          class="w-full rounded-xl border border-ink-800/10 bg-white/80 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-mint-300 resize-y"></textarea>
+        <button type="button" id="btnMicParse" class="mic-btn" title="Voice to ledger (offline)" aria-label="Record voice for Smart Input">
+          <i data-lucide="mic" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="mt-2 flex items-center gap-2 min-h-[1rem]">
+        <span id="micParseTimer" class="mic-timer hidden">0:00</span>
+        <span id="micParseStatus" class="text-xs text-ink-800/50"></span>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2" id="sampleChips"></div>
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <button id="btnParse" class="inline-flex items-center gap-2 rounded-xl bg-ink-950 text-mint-100 px-4 py-2.5 text-sm font-semibold hover:bg-ink-900 transition">
+          <i data-lucide="wand-2" class="w-4 h-4"></i> Parse with Local Model
+        </button>
+        <button id="btnSavePreview" class="hidden inline-flex items-center gap-2 rounded-xl bg-mint-600 text-white px-4 py-2.5 text-sm font-semibold hover:bg-mint-500">
+          <i data-lucide="save" class="w-4 h-4"></i> Save Preview
+        </button>
+        <span id="parseStatus" class="text-xs text-ink-800/50"></span>
+      </div>
+      <details class="mt-4" id="rawDrawer">
+        <summary class="text-xs font-semibold text-ink-800/70 inline-flex items-center gap-1.5">
+          <i data-lucide="braces" class="w-3.5 h-3.5"></i> Raw Model JSON (Qwen3-1.7B)
+        </summary>
+        <pre class="json-view mt-2" id="rawJson">{}</pre>
+      </details>
+    </section>
+
+    <!-- Date Range Filter -->
+    <section class="fade-in flex flex-wrap items-center justify-between gap-3" style="animation-delay:0.08s">
+      <div>
+        <p class="text-[11px] uppercase tracking-wider text-ink-800/50 mb-1.5">Date range</p>
+        <div class="flex flex-wrap gap-1.5" id="dateRangeBar" role="tablist" aria-label="Date range">
+          <button type="button" class="range-btn" data-range="today">Today</button>
+          <button type="button" class="range-btn" data-range="week">This Week</button>
+          <button type="button" class="range-btn" data-range="month">This Month</button>
+          <button type="button" class="range-btn active" data-range="all">All Time</button>
+        </div>
+      </div>
+      <p class="text-xs text-ink-800/50" id="rangeHint">Filtering KPIs &amp; ledger • budgets stay monthly</p>
+    </section>
+
+    <!-- KPIs -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 fade-in" style="animation-delay:0.1s">
+      <article class="kpi-card glass rounded-2xl p-4">
+        <p class="text-[11px] uppercase tracking-wider text-ink-800/50">Total Expenses</p>
+        <p class="mt-1 font-brand text-3xl font-bold text-ink-950 money" id="kpiExpenses">Rs 0</p>
+        <p class="text-xs text-ink-800/50 mt-1">True expenses only</p>
+      </article>
+      <article class="kpi-card glass rounded-2xl p-4">
+        <p class="text-[11px] uppercase tracking-wider text-ink-800/50">Total Income</p>
+        <p class="mt-1 font-brand text-3xl font-bold text-mint-600 money" id="kpiIncome">Rs 0</p>
+        <p class="text-xs text-ink-800/50 mt-1">Salary / client / recoveries</p>
+      </article>
+      <article class="kpi-card glass rounded-2xl p-4">
+        <p class="text-[11px] uppercase tracking-wider text-ink-800/50">Family Transfers</p>
+        <p class="mt-1 font-brand text-3xl font-bold text-ink-950 money" id="kpiTransfers">Rs 0</p>
+        <p class="text-xs text-ink-800/50 mt-1">Ghar / sister / amma</p>
+      </article>
+      <article class="kpi-card glass rounded-2xl p-4">
+        <p class="text-[11px] uppercase tracking-wider text-ink-800/50">Pending Udhaar</p>
+        <p class="mt-1 font-brand text-3xl font-bold text-coral-500 money" id="kpiUdhaar">Rs 0</p>
+        <p class="text-xs text-ink-800/50 mt-1" id="kpiUdhaarCount">0 active loans</p>
+      </article>
+    </section>
+
+    <!-- Ask Your Ledger -->
+    <section class="glass rounded-2xl p-5 sm:p-6 fade-in" style="animation-delay:0.12s">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="font-semibold text-ink-950">Ask Your Ledger</h2>
+          <p class="text-sm text-ink-800/60">Plain English or Roman Urdu — aggregates computed in SQLite first.</p>
+        </div>
+      </div>
+      <div class="ask-bar">
+        <div class="ask-field">
+          <input id="askInput" type="text" placeholder='e.g. Foodpanda pe kitna laga? / Who still owes me udhaar?' />
+          <span id="micAskTimer" class="mic-timer hidden">0:00</span>
+          <button type="button" id="btnMicAsk" class="mic-btn" title="Ask by voice (offline)" aria-label="Record voice for Ask Your Ledger">
+            <i data-lucide="mic" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <button id="btnAsk" class="ask-submit inline-flex items-center justify-center gap-2 rounded-xl bg-ink-950 text-mint-100 text-sm font-semibold hover:bg-ink-900">
+          <i data-lucide="message-circle-question" class="w-4 h-4"></i> Ask
+        </button>
+      </div>
+      <p id="micAskStatus" class="mt-1.5 text-xs text-ink-800/50 min-h-[1rem]"></p>
+      <div class="mt-2 flex flex-wrap gap-1.5" id="askChips"></div>
+      <p id="askAnswer" class="mt-3 text-sm text-ink-800/80 leading-relaxed hidden"></p>
+      <p id="askMeta" class="mt-1 text-[11px] text-ink-800/40 hidden"></p>
+    </section>
+
+    <!-- Charts + Budgets -->
+    <section class="grid lg:grid-cols-2 gap-4 fade-in" style="animation-delay:0.15s">
+      <div class="glass rounded-2xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="font-semibold text-ink-950">Category Breakdown</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnEstFilter" class="rounded-full px-3 py-1 text-xs font-semibold bg-sand-100 text-ink-800 hover:bg-sand-200 inline-flex items-center gap-1">
+              <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+              <span id="estBadge">Estimated: 0</span>
+            </button>
+            <button id="estFilterChip" type="button" hidden aria-hidden="true"
+              class="rounded-full px-3 py-1 text-xs font-semibold bg-coral-500 text-white items-center gap-1">
+              Estimated only
+              <i data-lucide="x" class="w-3 h-3"></i>
+            </button>
+          </div>
+        </div>
+        <div class="relative h-64">
+          <canvas id="catChart"></canvas>
+        </div>
+      </div>
+      <div class="glass rounded-2xl p-5">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-1">
+          <div>
+            <h2 class="font-semibold text-ink-950">Monthly Budgets</h2>
+            <p class="text-xs text-ink-800/50">Burn rate vs PKR limits • alerts at 85%+</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="budgetWarnBadge" hidden class="rounded-full px-2.5 py-1 text-[11px] font-semibold"></span>
+            <button id="btnEditBudgets" class="rounded-full px-3 py-1.5 text-xs font-semibold border border-ink-800/15 bg-white hover:border-mint-500 inline-flex items-center gap-1.5">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              <span id="btnEditBudgetsLabel">Edit Limits</span>
+            </button>
+          </div>
+        </div>
+        <div id="budgetBars" class="mt-4 space-y-3 max-h-72 overflow-y-auto pr-1"></div>
+        <div id="budgetEditActions" class="hidden mt-3 flex gap-2">
+          <button id="btnSaveBudgets" class="rounded-xl bg-mint-600 text-white px-3 py-2 text-xs font-semibold">Save Limits</button>
+          <button id="btnCancelBudgets" class="rounded-xl border border-ink-800/15 px-3 py-2 text-xs font-semibold">Cancel</button>
+        </div>
+        <div id="budgetAlerts" class="mt-3 space-y-1 text-xs text-coral-600"></div>
+      </div>
+    </section>
+
+    <!-- Ledger -->
+    <section class="glass rounded-2xl p-5 fade-in" style="animation-delay:0.2s">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="font-semibold text-ink-950">Ledger & Udhaar Tracker</h2>
+          <p class="text-xs text-ink-800/50">Inline edit • settle loans • filter estimated</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="ledgerFilterHint" hidden class="text-xs font-medium text-coral-600 bg-coral-500/10 rounded-full px-2.5 py-1"></span>
+          <input id="searchQ" type="search" placeholder="Search item, category…"
+            class="rounded-xl border border-ink-800/10 bg-white/80 px-3 py-2 text-sm w-full sm:w-56 focus:outline-none focus:ring-2 focus:ring-mint-300" />
+        </div>
+      </div>
+
+      <!-- Udhaar by Person -->
+      <div id="udhaarBlock" class="mb-5 rounded-xl border border-ink-800/10 bg-sand-50/60 p-4">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-semibold text-ink-950">Udhaar by Person</h3>
+          <span class="text-[11px] text-ink-800/45" id="udhaarCountLabel">0 people</span>
+        </div>
+        <div id="udhaarPeople" class="space-y-2"></div>
+        <p id="udhaarEmpty" class="text-xs text-ink-800/40 hidden">No loan_given or udhaar-wapas rows in this range.</p>
+      </div>
+
+      <div class="overflow-x-auto -mx-1">
+        <table class="w-full text-sm min-w-[860px]">
+          <thead>
+            <tr class="text-left text-[11px] uppercase tracking-wider text-ink-800/45 border-b border-ink-800/10">
+              <th class="py-2 px-2">Item</th>
+              <th class="py-2 px-2 w-28">Amount</th>
+              <th class="py-2 px-2 min-w-[130px]">Type</th>
+              <th class="py-2 px-2 min-w-[195px]">Category</th>
+              <th class="py-2 px-3 w-24 text-center">Est.</th>
+              <th class="py-2 px-3 min-w-[120px]">Udhaar</th>
+              <th class="py-2 px-3 w-16"></th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody"></tbody>
+        </table>
+      </div>
+      <p id="ledgerEmpty" class="text-sm text-ink-800/40 py-8 text-center hidden">No transactions yet — parse text or load Demo Data.</p>
+    </section>
+
+    <!-- AI Coach -->
+    <section class="glass rounded-2xl p-5 sm:p-6 fade-in" style="animation-delay:0.25s">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="font-semibold text-ink-950">Practical Savings Coach</h2>
+          <p class="text-sm text-ink-800/60">3 realistic PKR tips from your category numbers (local model).</p>
+        </div>
+        <button id="btnInsights" class="inline-flex items-center gap-2 rounded-xl border border-ink-800/15 bg-white px-4 py-2.5 text-sm font-semibold hover:border-mint-500 hover:text-mint-600 transition">
+          <i data-lucide="lightbulb" class="w-4 h-4"></i> Generate Insights
+        </button>
+      </div>
+      <ol id="insightsList" class="mt-4 space-y-2 list-decimal list-inside text-sm text-ink-800/80"></ol>
+    </section>
+
+  </div>
+
+  <footer class="max-w-6xl mx-auto mt-10 pt-5 px-4 sm:px-6 pb-8 border-t border-stone-200/80 flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">
+    <p>KharchaTracker · Offline PKR Ledger · Powered locally by Qwen3-1.7B (Q4_K_M)</p>
+    <button type="button" id="btnBenchFooter"
+      class="rounded-full border border-stone-200/90 bg-white/70 px-3 py-1.5 text-xs font-medium text-stone-600 hover:border-stone-300 hover:text-stone-800 transition no-underline">
+      Local Benchmark (n=100)
+    </button>
+  </footer>
+
+  <!-- Benchmarks Modal -->
+  <div id="benchModal" class="modal-backdrop p-4 sm:p-6" hidden>
+    <div class="glass rounded-2xl max-w-3xl w-full max-h-[88vh] overflow-y-auto p-6 shadow-xl">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div>
+          <h2 class="font-brand text-3xl font-bold text-ink-950">Local GGUF Benchmark</h2>
+          <p class="text-sm text-ink-800/60 mt-1">
+            Held-out n=<span id="benchN">100</span> prompts •
+            <span id="benchTx">384</span> transactions • Qwen3-1.7B fine-tuned Q4_K_M
+          </p>
+        </div>
+        <button id="btnCloseBench" class="p-2 rounded-full hover:bg-sand-100" aria-label="Close">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5">
+        <div class="rounded-xl bg-sand-50 p-3">
+          <p class="text-[10px] uppercase tracking-wider text-ink-800/45">Valid JSON</p>
+          <p class="text-lg font-bold text-mint-600 money" id="benchValid">100%</p>
+        </div>
+        <div class="rounded-xl bg-sand-50 p-3">
+          <p class="text-[10px] uppercase tracking-wider text-ink-800/45">Amount</p>
+          <p class="text-lg font-bold text-mint-600 money" id="benchAmount">98.4%</p>
+        </div>
+        <div class="rounded-xl bg-sand-50 p-3">
+          <p class="text-[10px] uppercase tracking-wider text-ink-800/45">Type</p>
+          <p class="text-lg font-bold text-mint-600 money" id="benchType">97.7%</p>
+        </div>
+        <div class="rounded-xl bg-sand-50 p-3">
+          <p class="text-[10px] uppercase tracking-wider text-ink-800/45">Category</p>
+          <p class="text-lg font-bold text-mint-600 money" id="benchCat">98.7%</p>
+        </div>
+        <div class="rounded-xl bg-sand-50 p-3">
+          <p class="text-[10px] uppercase tracking-wider text-ink-800/45">is_estimated</p>
+          <p class="text-lg font-bold text-mint-600 money" id="benchEst">99.7%</p>
+        </div>
+        <div class="rounded-xl bg-sand-50 p-3">
+          <p class="text-[10px] uppercase tracking-wider text-ink-800/45">Median latency</p>
+          <p class="text-lg font-bold text-ink-950 money" id="benchLat">13.66s</p>
+        </div>
+      </div>
+
+      <div class="space-y-4 text-sm">
+        <div class="rounded-xl border border-ink-800/10 p-4">
+          <h3 class="font-semibold text-ink-950 mb-1">Field-exact held-out quality</h3>
+          <p class="text-ink-800/70 text-xs">
+            Local Ollama GGUF eval on unseen prompts — amount / type / category / is_estimated scored field-exact against gold labels.
+          </p>
+        </div>
+        <div class="rounded-xl border border-ink-800/10 p-4">
+          <h3 class="font-semibold text-ink-950 mb-1">Multi-item batch latency</h3>
+          <p class="text-ink-800/70 text-xs">
+            Median wall time for multi-transaction Roman Urdu + English batches on CPU with <code>think: false</code>.
+          </p>
+        </div>
+      </div>
+      <p class="mt-4 text-[11px] text-ink-800/45">
+        Source: <code>local_gguf_benchmark.json</code> (n=100 held-out, field-exact metrics).
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const CATEGORIES = [
+      "Fuel & Transport", "Food & Chai", "Groceries", "Bills & Recharge",
+      "Family & Personal Transfer", "Shopping", "Other"
+    ];
+    const TYPES = ["expense", "transfer", "loan_given", "income"];
+    const SAMPLES = [
+      "Dhai hazar ka Foodpanda late night, panch sau ka Bykea, sister ko diye saade teen hazar, mobile package 600, client payment 32000",
+      "Petrol 2500, chai 180, gave brother 1000, grocery around 3k, indrive 450, easypaisa kiya dost ko 2k udhaar",
+      "Electricity bill 8500 paid, mobile recharge 500, netflix around 1500, salary received 75000",
+    ];
+    const ASK_SAMPLES = [
+      "Foodpanda pe kitna laga?",
+      "Who still owes me udhaar?",
+      "Fuel & Transport kitna gaya?",
+    ];
+
+    let previewTxs = [];
+    let previewRaw = "";
+    let estimatedOnly = false;
+    let editingBudgets = false;
+    let lastBudgetData = null;
+    let catChart = null;
+    let dateRange = "all";
+    // Default UX: All Time so demo/seed data always shows; user can narrow.
+    // Budgets always computed for calendar month on the API side when range=all.
+
+    const pkr = (n) =>
+      "Rs " + Number(n || 0).toLocaleString("en-PK", { maximumFractionDigits: 0 });
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+        ...opts,
+      });
+      if (!res.ok) {
+        let msg = res.statusText;
+        try {
+          const j = await res.json();
+          msg = j.detail || JSON.stringify(j);
+        } catch (_) {}
+        throw new Error(msg);
+      }
+      const ct = res.headers.get("content-type") || "";
+      if (ct.includes("application/json")) return res.json();
+      return res;
+    }
+
+    function setLatency(ms) {
+      const el = document.getElementById("latencyPill");
+      if (ms == null) { el.classList.add("hidden"); return; }
+      el.textContent = `${ms} ms`;
+      el.classList.remove("hidden");
+    }
+
+    function setEstimatedFilter(on) {
+      estimatedOnly = !!on;
+      const btn = document.getElementById("btnEstFilter");
+      const chip = document.getElementById("estFilterChip");
+      const hint = document.getElementById("ledgerFilterHint");
+      // Estimated: N stays neutral; only the red "Estimated only ×" pill signals active filter
+      btn.classList.remove("bg-coral-500", "text-white");
+      btn.classList.add("bg-sand-100", "text-ink-800");
+      // Avoid Tailwind `inline-flex` fighting `hidden` — toggle display explicitly
+      chip.hidden = !estimatedOnly;
+      chip.setAttribute("aria-hidden", estimatedOnly ? "false" : "true");
+      chip.style.display = estimatedOnly ? "inline-flex" : "none";
+      if (estimatedOnly) {
+        hint.hidden = false;
+        hint.textContent = "Showing estimated items only";
+      } else {
+        hint.hidden = true;
+      }
+    }
+
+    function setDateRange(key) {
+      dateRange = key;
+      document.querySelectorAll("#dateRangeBar .range-btn").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-range") === key);
+      });
+      const labels = { today: "Today", week: "This Week", month: "This Month", all: "All Time" };
+      document.getElementById("rangeHint").textContent =
+        `Showing ${labels[key] || key} • budgets use this month's burn`;
+    }
+
+    async function refreshHealth() {
+      try {
+        const h = await api("/api/health");
+        document.getElementById("connText").textContent = h.status_text || (h.connected ? "Connected" : "Disconnected");
+        document.getElementById("connDot").classList.toggle("on", !!h.connected);
+        document.getElementById("connDot").classList.toggle("off", !h.connected);
+        if (h.latency_ms != null) setLatency(h.latency_ms);
+      } catch (e) {
+        document.getElementById("connText").textContent = "API offline";
+        document.getElementById("connDot").classList.add("off");
+        document.getElementById("connDot").classList.remove("on");
+      }
+    }
+
+    function updateBudgetWarn(data) {
+      const badge = document.getElementById("budgetWarnBadge");
+      const over = (data.budgets || []).filter((b) => b.over_budget);
+      const hot = (data.budgets || []).filter((b) => !b.over_budget && b.burn_pct >= 85);
+      if (over.length) {
+        badge.hidden = false;
+        badge.textContent = `${over.length} over budget`;
+        badge.className = "rounded-full px-2.5 py-1 text-[11px] font-semibold bg-coral-500 text-white";
+      } else if (hot.length) {
+        badge.hidden = false;
+        badge.textContent = `${hot.length} near limit (85%+)`;
+        badge.className = "rounded-full px-2.5 py-1 text-[11px] font-semibold bg-amber-100 text-amber-500";
+      } else {
+        badge.hidden = true;
+      }
+    }
+
+    function renderBudgets(data) {
+      lastBudgetData = data;
+      const root = document.getElementById("budgetBars");
+      root.innerHTML = "";
+      (data.budgets || []).forEach((b) => {
+        const pct = Math.min(b.burn_pct, 100);
+        const color = b.over_budget ? "#d4573c" : b.burn_pct >= 85 ? "#c9892a" : "#2a9d74";
+        const warn = b.over_budget
+          ? `<span class="ml-1 text-[10px] font-semibold text-coral-500">OVER</span>`
+          : b.burn_pct >= 85
+            ? `<span class="ml-1 text-[10px] font-semibold text-amber-500">85%+</span>`
+            : "";
+        const limitCell = editingBudgets
+          ? `<input type="number" min="1" step="100" data-budget-cat="${escapeAttr(b.category)}"
+               value="${b.monthly_limit_pkr}"
+               class="w-28 rounded-lg border border-ink-800/15 bg-white px-2 py-1 text-xs money" />`
+          : `<span class="money text-ink-800/60">${pkr(b.spent_pkr)} / ${pkr(b.monthly_limit_pkr)} · ${b.burn_pct}%</span>`;
+        const el = document.createElement("div");
+        el.innerHTML = `
+          <div class="flex justify-between items-center gap-2 text-xs mb-1">
+            <span class="font-medium text-ink-900">${b.category}${warn}</span>
+            ${limitCell}
+          </div>
+          <div class="bar-track h-2 rounded-full overflow-hidden">
+            <div class="bar-fill h-full rounded-full" style="width:${pct}%;background:${color}"></div>
+          </div>
+          ${editingBudgets ? `<p class="text-[10px] text-ink-800/45 mt-1">Spent ${pkr(b.spent_pkr)} · ${b.burn_pct}% burn</p>` : ""}`;
+        root.appendChild(el);
+      });
+      document.getElementById("budgetAlerts").innerHTML =
+        (data.alerts || []).map((a) => `<p>⚠ ${a}</p>`).join("");
+      updateBudgetWarn(data);
+      document.getElementById("budgetEditActions").classList.toggle("hidden", !editingBudgets);
+      document.getElementById("btnEditBudgetsLabel").textContent = editingBudgets ? "Editing…" : "Edit Limits";
+    }
+
+    function renderChart(breakdown) {
+      const labels = Object.keys(breakdown || {});
+      const values = Object.values(breakdown || {});
+      const colors = ["#2a9d74", "#1a4037", "#c9892a", "#d4573c", "#4a7c9b", "#7dceb0", "#8b6f4e"];
+      const ctx = document.getElementById("catChart");
+      if (catChart) catChart.destroy();
+      catChart = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels: labels.length ? labels : ["No expenses"],
+          datasets: [{
+            data: values.length ? values : [1],
+            backgroundColor: labels.length ? colors.slice(0, labels.length) : ["#e2d5c3"],
+            borderWidth: 0,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } },
+          cutout: "62%",
+        },
+      });
+    }
+
+    function renderKPIs(d) {
+      document.getElementById("kpiExpenses").textContent = pkr(d.true_expenses);
+      document.getElementById("kpiIncome").textContent = pkr(d.income);
+      document.getElementById("kpiTransfers").textContent = pkr(d.family_transfers);
+      document.getElementById("kpiUdhaar").textContent = pkr(d.active_udhaar);
+      document.getElementById("kpiUdhaarCount").textContent = `${d.pending_loan_count || 0} active loans`;
+      document.getElementById("estBadge").textContent = `Estimated: ${d.estimated_needs_review || 0}`;
+      renderChart(d.category_breakdown);
+      renderUdhaar(d.udhaar_by_person || []);
+    }
+
+    function renderUdhaar(rows) {
+      const root = document.getElementById("udhaarPeople");
+      const empty = document.getElementById("udhaarEmpty");
+      const label = document.getElementById("udhaarCountLabel");
+      root.innerHTML = "";
+      label.textContent = `${rows.length} ${rows.length === 1 ? "person" : "people"}`;
+      if (!rows.length) {
+        empty.classList.remove("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+      rows.forEach((p) => {
+        const el = document.createElement("div");
+        el.className = "flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2 border border-ink-800/5";
+        const outstanding = p.outstanding_pkr > 0;
+        el.innerHTML = `
+          <div>
+            <p class="text-sm font-semibold text-ink-950">${escapeAttr(p.person)}</p>
+            <p class="text-[11px] text-ink-800/55 money">
+              Loaned ${pkr(p.loaned_pkr)} · Repaid ${pkr(p.repaid_pkr)} ·
+              <span class="${outstanding ? "text-coral-500 font-semibold" : "text-mint-600"}">
+                Outstanding ${pkr(p.outstanding_pkr)}
+              </span>
+            </p>
+          </div>
+          ${outstanding
+            ? `<button data-settle-person="${escapeAttr(p.person)}"
+                 class="rounded-full bg-mint-600 text-white text-xs font-semibold px-3 py-1.5 hover:bg-mint-500">
+                 Settle all
+               </button>`
+            : `<span class="text-[11px] font-semibold text-mint-600">Settled</span>`
+          }`;
+        root.appendChild(el);
+      });
+      root.querySelectorAll("[data-settle-person]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const person = btn.getAttribute("data-settle-person");
+          if (!confirm(`Settle all pending udhaar for ${person}?`)) return;
+          try {
+            await api("/api/udhaar/settle", {
+              method: "POST",
+              body: JSON.stringify({ person }),
+            });
+            await refreshAll();
+          } catch (e) {
+            alert(e.message);
+          }
+        });
+      });
+    }
+
+    function categorySelect(selected) {
+      return CATEGORIES.map((c) => `<option value="${c}" ${c === selected ? "selected" : ""}>${c}</option>`).join("");
+    }
+    function typeSelect(selected) {
+      // Keep full labels (expense / transfer / loan_given / income) — never truncate loan_given
+      return TYPES.map((t) => `<option value="${t}" ${t === selected ? "selected" : ""}>${t}</option>`).join("");
+    }
+
+    async function patchTx(id, body) {
+      await api(`/api/transactions/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+      await refreshAll();
+    }
+
+    function renderLedger(transactions) {
+      const body = document.getElementById("ledgerBody");
+      const empty = document.getElementById("ledgerEmpty");
+      body.innerHTML = "";
+      if (!transactions.length) {
+        empty.classList.remove("hidden");
+        empty.textContent = estimatedOnly
+          ? "No estimated items — clear the filter to see the full ledger."
+          : "No transactions yet — parse text or load Demo Data.";
+        return;
+      }
+      empty.classList.add("hidden");
+      transactions.forEach((t) => {
+        const tr = document.createElement("tr");
+        tr.className = "border-b border-ink-800/5 hover:bg-white/50";
+        const isLoan = String(t.type || "").toLowerCase() === "loan_given";
+        const isSettled = t.settled === true || t.settled === 1 || t.settled === "1";
+        const settleCell = isLoan
+          ? `<label class="inline-flex items-center gap-2 text-xs cursor-pointer whitespace-nowrap">
+               <input type="checkbox" ${isSettled ? "checked" : ""} data-settle="${t.id}"
+                 class="rounded text-mint-600 shrink-0" aria-label="${isSettled ? "Mark unsettled" : "Settle udhaar"}" />
+               <span>${isSettled ? "Settled" : "Settle"}</span>
+             </label>`
+          : `<span class="text-ink-800/25">—</span>`;
+        tr.innerHTML = `
+          <td class="py-2 px-2"><input data-field="item" data-id="${t.id}" value="${escapeAttr(t.item)}" /></td>
+          <td class="py-2 px-2"><input data-field="amount" data-id="${t.id}" type="number" step="1" value="${t.amount}" class="money" /></td>
+          <td class="py-2 px-2 min-w-[130px]"><select data-field="type" data-id="${t.id}" class="min-w-[130px]">${typeSelect(t.type)}</select></td>
+          <td class="py-2 px-2 min-w-[195px]"><select data-field="category" data-id="${t.id}">${categorySelect(t.category)}</select></td>
+          <td class="py-2 px-3 text-center">
+            <input type="checkbox" data-field="is_estimated" data-id="${t.id}" ${t.is_estimated ? "checked" : ""} class="rounded text-coral-500" />
+          </td>
+          <td class="py-2 px-3">${settleCell}</td>
+          <td class="py-2 px-3">
+            <button data-del="${t.id}" class="text-coral-500 hover:text-coral-600 p-1 inline-flex" title="Delete">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>`;
+        body.appendChild(tr);
+      });
+      lucide.createIcons();
+
+      body.querySelectorAll("[data-field]").forEach((el) => {
+        el.addEventListener("change", async () => {
+          const id = el.getAttribute("data-id");
+          const field = el.getAttribute("data-field");
+          let value = el.type === "checkbox" ? el.checked : el.value;
+          if (field === "amount") value = Number(value);
+          try { await patchTx(id, { [field]: value }); }
+          catch (e) { alert(e.message); }
+        });
+      });
+      body.querySelectorAll("[data-settle]").forEach((el) => {
+        el.addEventListener("change", async () => {
+          try { await patchTx(el.getAttribute("data-settle"), { settled: el.checked }); }
+          catch (e) { alert(e.message); }
+        });
+      });
+      body.querySelectorAll("[data-del]").forEach((el) => {
+        el.addEventListener("click", async () => {
+          if (!confirm("Delete this transaction?")) return;
+          try {
+            await api(`/api/transactions/${el.getAttribute("data-del")}`, { method: "DELETE" });
+            await refreshAll();
+          } catch (e) { alert(e.message); }
+        });
+      });
+    }
+
+    function escapeAttr(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    }
+
+    async function refreshAll() {
+      const q = document.getElementById("searchQ").value.trim();
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      if (estimatedOnly) params.set("estimated_only", "true");
+      params.set("date_range", dateRange);
+      const budgetRange = dateRange === "all" ? "month" : dateRange;
+      const [dash, budgets, txs] = await Promise.all([
+        api("/api/dashboard?date_range=" + encodeURIComponent(dateRange)),
+        api("/api/budgets?date_range=" + encodeURIComponent(budgetRange)),
+        api("/api/transactions?" + params.toString()),
+      ]);
+      renderKPIs(dash);
+      if (!editingBudgets) renderBudgets(budgets);
+      else {
+        lastBudgetData = budgets;
+        updateBudgetWarn(budgets);
+      }
+      renderLedger(txs.transactions || []);
+    }
+
+    async function parseNow() {
+      const text = document.getElementById("inputText").value.trim();
+      if (!text) return;
+      const btn = document.getElementById("btnParse");
+      const status = document.getElementById("parseStatus");
+      btn.disabled = true;
+      status.textContent = "Running local inference…";
+      try {
+        const auto_save = document.getElementById("autoSave").checked;
+        const res = await api("/api/parse", {
+          method: "POST",
+          body: JSON.stringify({ text, auto_save }),
+        });
+        setLatency(res.latency_ms);
+        document.getElementById("rawJson").textContent = (() => {
+          try { return JSON.stringify(JSON.parse(res.raw_model_json), null, 2); }
+          catch { return res.raw_model_json; }
+        })();
+        previewTxs = res.transactions || [];
+        previewRaw = text;
+        status.textContent = `Parsed ${previewTxs.length} tx • ${res.latency_ms} ms` + (res.saved ? " • saved" : " • preview");
+        document.getElementById("btnSavePreview").classList.toggle("hidden", !!res.saved || !previewTxs.length);
+        if (res.saved) await refreshAll();
+      } catch (e) {
+        status.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function savePreview() {
+      if (!previewTxs.length) return;
+      await api("/api/transactions", {
+        method: "POST",
+        body: JSON.stringify({ transactions: previewTxs, raw_text: previewRaw }),
+      });
+      document.getElementById("btnSavePreview").classList.add("hidden");
+      document.getElementById("parseStatus").textContent = "Saved to ledger";
+      previewTxs = [];
+      await refreshAll();
+    }
+
+    async function askLedger() {
+      const q = document.getElementById("askInput").value.trim();
+      if (!q) return;
+      const btn = document.getElementById("btnAsk");
+      const ans = document.getElementById("askAnswer");
+      const meta = document.getElementById("askMeta");
+      btn.disabled = true;
+      ans.classList.remove("hidden");
+      ans.textContent = "Computing ledger facts…";
+      meta.classList.add("hidden");
+      try {
+        const res = await api("/api/ask", {
+          method: "POST",
+          body: JSON.stringify({ question: q, date_range: dateRange }),
+        });
+        setLatency(res.latency_ms);
+        ans.textContent = res.answer || "No answer.";
+        meta.classList.remove("hidden");
+        meta.textContent = `${res.source || "model"} • ${res.latency_ms} ms • range ${dateRange}`;
+        if (res.raw_model_json) {
+          document.getElementById("rawJson").textContent = res.raw_model_json;
+        }
+      } catch (e) {
+        ans.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function initChips() {
+      const root = document.getElementById("sampleChips");
+      SAMPLES.forEach((s) => {
+        const b = document.createElement("button");
+        b.className = "chip rounded-full bg-sand-100 hover:bg-mint-100 text-xs px-3 py-1.5 text-ink-800/80 max-w-full truncate";
+        b.textContent = s.length > 64 ? s.slice(0, 64) + "…" : s;
+        b.title = s;
+        b.addEventListener("click", () => { document.getElementById("inputText").value = s; });
+        root.appendChild(b);
+      });
+      const askRoot = document.getElementById("askChips");
+      ASK_SAMPLES.forEach((s) => {
+        const b = document.createElement("button");
+        b.className = "chip rounded-full bg-sand-100 hover:bg-mint-100 text-xs px-3 py-1.5 text-ink-800/80";
+        b.textContent = s;
+        b.addEventListener("click", () => {
+          document.getElementById("askInput").value = s;
+        });
+        askRoot.appendChild(b);
+      });
+    }
+
+    async function loadBenchmarkModal() {
+      try {
+        const b = await api("/api/benchmark");
+        document.getElementById("benchN").textContent = b.completed_prompts ?? 100;
+        document.getElementById("benchTx").textContent = b.eval_transactions ?? 384;
+        document.getElementById("benchValid").textContent = `${b.valid_json_pct ?? 100}%`;
+        document.getElementById("benchAmount").textContent = `${b.amount_acc_pct ?? 98.4}%`;
+        document.getElementById("benchType").textContent = `${b.type_acc_pct ?? 97.7}%`;
+        document.getElementById("benchCat").textContent = `${b.category_acc_pct ?? 98.7}%`;
+        document.getElementById("benchEst").textContent = `${b.is_estimated_acc_pct ?? 99.7}%`;
+        const ms = b.median_latency_ms ?? 13658.4;
+        document.getElementById("benchLat").textContent = `${(ms / 1000).toFixed(2)}s`;
+      } catch (_) {
+        /* keep hardcoded defaults from HTML */
+      }
+    }
+
+    function openBench() {
+      document.getElementById("benchModal").hidden = false;
+      loadBenchmarkModal();
+      lucide.createIcons();
+    }
+    function closeBench() {
+      document.getElementById("benchModal").hidden = true;
+    }
+
+    /* ── Offline voice (MediaRecorder → /api/voice, SpeechRecognition fallback) ── */
+    const voiceSessions = {};
+
+    function formatMicTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    function setMicUi(target, state, msg) {
+      const btn = document.getElementById(target === "parse" ? "btnMicParse" : "btnMicAsk");
+      const timer = document.getElementById(target === "parse" ? "micParseTimer" : "micAskTimer");
+      const status = document.getElementById(target === "parse" ? "micParseStatus" : "micAskStatus");
+      btn.classList.remove("recording", "processing");
+      btn.disabled = state === "processing";
+      if (state === "recording") btn.classList.add("recording");
+      if (state === "processing") btn.classList.add("processing");
+      if (state === "recording") {
+        timer.classList.remove("hidden");
+      } else if (state !== "processing") {
+        timer.classList.add("hidden");
+        timer.textContent = "0:00";
+      }
+      status.textContent = msg || "";
+      lucide.createIcons();
+    }
+
+    async function uploadVoiceBlob(blob) {
+      const fd = new FormData();
+      const ext = (blob.type || "").includes("ogg") ? "ogg"
+        : (blob.type || "").includes("wav") ? "wav" : "webm";
+      fd.append("file", blob, `voice.${ext}`);
+      const res = await fetch("/api/voice", { method: "POST", body: fd });
+      let body = null;
+      try { body = await res.json(); } catch (_) {}
+      if (res.status === 503) {
+        const err = new Error((body && (body.detail?.message || body.detail?.hint || body.detail)) || "voice_503");
+        err.code = 503;
+        err.detail = body && body.detail;
+        throw err;
+      }
+      if (!res.ok) {
+        const msg = typeof body?.detail === "string" ? body.detail
+          : body?.detail?.message || res.statusText;
+        throw new Error(msg || "Voice upload failed");
+      }
+      return (body && body.transcript) || "";
+    }
+
+    function browserSpeechFallback(target) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        throw new Error("Offline STT unavailable. Install: pip install faster-whisper");
+      }
+      return new Promise((resolve, reject) => {
+        const rec = new SR();
+        rec.lang = "en-PK";
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        rec.onresult = (ev) => {
+          const text = ev.results?.[0]?.[0]?.transcript || "";
+          resolve(text.trim());
+        };
+        rec.onerror = (ev) => reject(new Error(ev.error || "Speech recognition failed"));
+        rec.onend = () => {};
+        setMicUi(target, "recording", "Listening (browser)…");
+        rec.start();
+        // Stop after ~8s if user doesn't speak; they can also click mic again via abort
+        const session = voiceSessions[target] || (voiceSessions[target] = {});
+        session.browserRec = rec;
+        session.browserTimer = setTimeout(() => {
+          try { rec.stop(); } catch (_) {}
+        }, 8000);
+      });
+    }
+
+    async function stopAndTranscribe(target) {
+      const session = voiceSessions[target];
+      if (!session || !session.recorder) return;
+      const recorder = session.recorder;
+      clearInterval(session.tick);
+      setMicUi(target, "processing", "Transcribing locally...");
+
+      const blob = await new Promise((resolve) => {
+        recorder.onstop = () => resolve(new Blob(session.chunks, { type: session.mime || "audio/webm" }));
+        try { recorder.stop(); } catch (_) { resolve(new Blob()); }
+      });
+      (session.stream?.getTracks() || []).forEach((t) => t.stop());
+      session.recorder = null;
+      session.stream = null;
+
+      let transcript = "";
+      try {
+        transcript = await uploadVoiceBlob(blob);
+      } catch (e) {
+        if (e.code === 503) {
+          setMicUi(target, "processing", "Server STT missing — trying browser…");
+          try {
+            transcript = await browserSpeechFallback(target);
+          } catch (fb) {
+            setMicUi(target, "idle", fb.message || e.message);
+            return;
+          }
+        } else {
+          setMicUi(target, "idle", e.message);
+          return;
+        }
+      }
+
+      if (!transcript) {
+        setMicUi(target, "idle", "No speech detected — try again");
+        return;
+      }
+
+      if (target === "parse") {
+        document.getElementById("inputText").value = transcript;
+        setMicUi(target, "idle", "Transcript ready");
+        await parseNow();
+      } else {
+        document.getElementById("askInput").value = transcript;
+        setMicUi(target, "idle", "Transcript ready");
+        await askLedger();
+      }
+    }
+
+    async function startRecording(target) {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        setMicUi(target, "processing", "Mic API missing — trying browser speech…");
+        try {
+          const transcript = await browserSpeechFallback(target);
+          if (target === "parse") {
+            document.getElementById("inputText").value = transcript;
+            setMicUi(target, "idle", "Transcript ready");
+            await parseNow();
+          } else {
+            document.getElementById("askInput").value = transcript;
+            setMicUi(target, "idle", "Transcript ready");
+            await askLedger();
+          }
+        } catch (e) {
+          setMicUi(target, "idle", e.message);
+        }
+        return;
+      }
+
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (e) {
+        setMicUi(target, "idle", "Microphone permission denied");
+        return;
+      }
+
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : MediaRecorder.isTypeSupported("audio/ogg")
+            ? "audio/ogg"
+            : "";
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      const session = {
+        recorder,
+        stream,
+        chunks: [],
+        mime: recorder.mimeType || mime || "audio/webm",
+        startedAt: Date.now(),
+      };
+      voiceSessions[target] = session;
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size) session.chunks.push(ev.data);
+      };
+      recorder.start(250);
+      setMicUi(target, "recording", "Recording… tap mic to stop");
+      const timerEl = document.getElementById(target === "parse" ? "micParseTimer" : "micAskTimer");
+      timerEl.textContent = "0:00";
+      session.tick = setInterval(() => {
+        const sec = Math.floor((Date.now() - session.startedAt) / 1000);
+        timerEl.textContent = formatMicTime(sec);
+      }, 250);
+    }
+
+    async function toggleMic(target) {
+      const session = voiceSessions[target];
+      if (session?.recorder && session.recorder.state === "recording") {
+        await stopAndTranscribe(target);
+        return;
+      }
+      if (session?.browserRec) {
+        try { session.browserRec.stop(); } catch (_) {}
+        clearTimeout(session.browserTimer);
+        session.browserRec = null;
+        return;
+      }
+      await startRecording(target);
+    }
+
+    document.getElementById("btnParse").addEventListener("click", parseNow);
+    document.getElementById("btnSavePreview").addEventListener("click", savePreview);
+    document.getElementById("btnAsk").addEventListener("click", askLedger);
+    document.getElementById("askInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") askLedger();
+    });
+    document.getElementById("btnMicParse").addEventListener("click", () => toggleMic("parse"));
+    document.getElementById("btnMicAsk").addEventListener("click", () => toggleMic("ask"));
+    document.getElementById("btnDemo").addEventListener("click", async () => {
+      await api("/api/seed-demo", { method: "POST", body: JSON.stringify({ replace: true }) });
+      await refreshAll();
+    });
+    document.getElementById("btnExport").addEventListener("click", () => {
+      window.location.href = "/api/export/csv";
+    });
+    document.getElementById("btnBench").addEventListener("click", openBench);
+    document.getElementById("btnBenchFooter").addEventListener("click", openBench);
+    document.getElementById("btnCloseBench").addEventListener("click", closeBench);
+    document.getElementById("benchModal").addEventListener("click", (e) => {
+      if (e.target.id === "benchModal") closeBench();
+    });
+    document.getElementById("searchQ").addEventListener("input", () => {
+      clearTimeout(window._sq);
+      window._sq = setTimeout(refreshAll, 250);
+    });
+
+    document.querySelectorAll("#dateRangeBar .range-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        setDateRange(btn.getAttribute("data-range"));
+        await refreshAll();
+      });
+    });
+
+    document.getElementById("btnEstFilter").addEventListener("click", async () => {
+      setEstimatedFilter(!estimatedOnly);
+      await refreshAll();
+    });
+    document.getElementById("estFilterChip").addEventListener("click", async () => {
+      setEstimatedFilter(false);
+      await refreshAll();
+    });
+
+    document.getElementById("btnEditBudgets").addEventListener("click", () => {
+      editingBudgets = !editingBudgets;
+      if (lastBudgetData) renderBudgets(lastBudgetData);
+    });
+    document.getElementById("btnCancelBudgets").addEventListener("click", () => {
+      editingBudgets = false;
+      if (lastBudgetData) renderBudgets(lastBudgetData);
+    });
+    document.getElementById("btnSaveBudgets").addEventListener("click", async () => {
+      const inputs = [...document.querySelectorAll("[data-budget-cat]")];
+      const budgets = inputs.map((el) => ({
+        category: el.getAttribute("data-budget-cat"),
+        monthly_limit_pkr: Number(el.value),
+      })).filter((b) => b.monthly_limit_pkr > 0);
+      try {
+        const data = await api("/api/budgets", {
+          method: "POST",
+          body: JSON.stringify({ budgets }),
+        });
+        editingBudgets = false;
+        renderBudgets(data);
+      } catch (e) {
+        alert(e.message);
+      }
+    });
+
+    document.getElementById("btnInsights").addEventListener("click", async () => {
+      const btn = document.getElementById("btnInsights");
+      const list = document.getElementById("insightsList");
+      btn.disabled = true;
+      list.innerHTML = "<li class='text-ink-800/40'>Generating with local advisor prompt…</li>";
+      try {
+        const budgetRange = dateRange === "all" ? "month" : dateRange;
+        const res = await api("/api/insights?date_range=" + encodeURIComponent(budgetRange), {
+          method: "POST",
+          body: "{}",
+        });
+        setLatency(res.latency_ms);
+        list.innerHTML = (res.recommendations || []).map((t) => `<li class="leading-relaxed">${t}</li>`).join("");
+        if (res.raw_model_json) {
+          document.getElementById("rawJson").textContent = res.raw_model_json;
+        }
+      } catch (e) {
+        list.innerHTML = `<li class="text-coral-500">${e.message}</li>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    setDateRange("all");
+    setEstimatedFilter(false);
+    initChips();
+    lucide.createIcons();
+    refreshHealth();
+    refreshAll().catch(() => {});
+    setInterval(refreshHealth, 15000);
+  </script>
+</body>
+</html>
