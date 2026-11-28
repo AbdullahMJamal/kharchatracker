@@ -1,12 +1,12 @@
 # KharchaTracker
 
-**Offline-first Roman Urdu + English personal finance ledger.** Fine-tuned **Qwen3-1.7B** (LoRA → **Q4_K_M** GGUF via Ollama) parses messy spending text into structured PKR transactions. Deterministic **Python/SQLite** owns all accounting: KPIs, monthly budgets, date range filters, person-wise *udhaar* settlement, and SQLite-grounded Ask-Your-Ledger Q&A.
+**Locally run Roman Urdu + English personal finance ledger.** Fine-tuned **Qwen3-1.7B** (LoRA → **Q4_K_M** GGUF via Ollama) parses messy spending text into structured PKR transactions. Deterministic **Python/SQLite** owns all accounting: KPIs, monthly budgets, date range filters, person-wise *udhaar* settlement, and SQLite-grounded Ask-Your-Ledger Q&A.
 
 | | |
 |--|--|
 | License | MIT |
 | App | http://127.0.0.1:8000 |
-| Demo video | `<DEMO_VIDEO_URL>` |
+| Demo video | `https://lnkd.in/p/d_Y6azaB` |
 | ModelScope repo | `Abdullah_AMJ/kharchatracker` |
 | ModelScope GGUF | https://www.modelscope.cn/models/Abdullah_AMJ/kharchatracker |
 
