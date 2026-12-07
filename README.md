@@ -4,6 +4,19 @@ Offline Pakistani personal finance ledger — Roman Urdu + English spending text
 
 **License:** MIT
 
+## Verified Hackathon Credential
+
+| | |
+|---|---|
+| **Event** | Qwen Local Hackathon 2026 (Qwen Pakistan) |
+| **Recipient** | Abdullah Muhammad Jamal |
+| **Certificate ID** | `QLH26-046-1` (Issued 7 December 2026) |
+| **Verification** | [junaiddshaukat.github.io/finetune-anywhere/certificates](https://junaiddshaukat.github.io/finetune-anywhere/certificates) |
+
+<p align="center">
+  <img src="docs/assets/qwen-local-hackathon-2026-certificate.png" alt="Qwen Local Hackathon 2026 Certificate of Participation for Abdullah Muhammad Jamal — Certificate ID QLH26-046-1" width="650" />
+</p>
+
 ## Quick start
 
 ```bash
